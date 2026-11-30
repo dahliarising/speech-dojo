@@ -66,8 +66,9 @@ const record = (ctx, entry) => ctx.store.add({ d: localDate(), at: Date.now(), .
 /** ① 섀도잉 — 앵커의 한 구절을 듣고 똑같이 따라 말한다 */
 export async function runShadow(ctx) {
   const { ui } = ctx;
-  const { videos, speaker } = ctx.data.shadow;
-  const pos = ctx.store.shadowPos();
+  const who = ctx.store.speaker(ctx.data.shadow.speakers);
+  const { videos, name: speaker } = who;
+  const pos = ctx.store.shadowPos(speaker);
   const video = videos[pos.video] ?? videos[0];
   const phrases = video.parts[pos.part] ?? video.parts[0];
   const label = `${video.title} ${pos.part + 1}/${video.parts.length}`;
@@ -99,8 +100,8 @@ export async function runShadow(ctx) {
       ? ` 억양 폭은 원본 ${origSpan}반음, 나는 ${mine.pitchSpanSt}반음.${mine.pitchSpanSt < origSpan * 0.7 ? ' 더 크게 오르내려 보세요.' : ''}`
       : ` 억양 폭 ${mine.pitchSpanSt}반음.`;
     const verdict = `${s.total}구절 중 ${s.hit}구절을 그대로 따라 말했어요.${speed}${pitch}`;
-    if (s.done) ctx.store.setShadowPos(nextShadow(pos, videos));
-    record(ctx, { mode: 'shadow', topic: label, hit: s.hit, total: s.total, speedRatio: s.speedRatio, done: s.done, origSpan, ...voiceFields(mine),
+    if (s.done) ctx.store.setShadowPos(speaker, nextShadow(pos, videos));
+    record(ctx, { mode: 'shadow', topic: `${speaker} — ${label}`, hit: s.hit, total: s.total, speedRatio: s.speedRatio, done: s.done, origSpan, ...voiceFields(mine),
       lines: s.rows.map((t) => ({ ref: t.ref, said: t.said, sim: t.sim })) });
     ui.stage({ kind: 'coach', status: '섀도잉 결과', big: `${s.hit} / ${s.total} 구절`,
       sub: `${mine.available && origSpan ? `억양 폭 원본 ${origSpan} · 나 ${mine.pitchSpanSt}반음 · ` : ''}${s.done ? '다음 분량으로 넘어갑니다' : '60%가 안 돼서 같은 분량을 다시 합니다'}` });

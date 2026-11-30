@@ -4,17 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com; frame-src https://www.youtube.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#000000">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; connect-src 'self' https://api.anthropic.com; frame-src https://www.youtube.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>스피치 도장</title>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <main id="gate" class="view">
-  <p class="mascot" aria-hidden="true">🐥</p>
-  <h1>스피치 도장</h1>
+  <p class="mascot" aria-hidden="true">👾</p>
+  <h1 class="logo">SPEECH DOJO</h1>
+  <p class="blink" aria-hidden="true">INSERT COIN</p>
   <label for="pin">입장 비번</label>
   <input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="pinMsg">
   <p id="pinMsg" class="msg" role="status"></p>
@@ -22,21 +24,22 @@
 
 <main id="home" class="view" hidden>
   <header class="top">
-    <h1>🐥 스피치 도장</h1>
+    <h1 class="logo">SPEECH DOJO</h1>
     <span id="streak" class="chip"></span>
   </header>
   <p id="lastFix" class="card" hidden></p>
   <p id="homeError" class="msg error" role="alert" hidden></p>
   <div class="modes">
-    <button class="mode primary" data-run="course"><b>🚗 출퇴근 코스</b><span>셋을 이어서 · 약 15분</span></button>
-    <button class="mode" data-run="shadow"><b>🎧 섀도잉</b><span>앵커를 듣고 따라 말하기 · 3분</span></button>
-    <button class="mode" data-run="impromptu"><b>💬 한마디</b><span>60초 즉흥 → 고칠 점 → 한 번 더 · 5분</span></button>
-    <button class="mode" data-run="pressure"><b>🔥 압박 리허설</b><span>90초 보고 + 꼬리 질문 2번 · 5분</span></button>
-    <button class="mode" data-run="talk"><b>🫧 대화</b><span>Claude와 말로 주고받기 · 원하는 만큼</span></button>
+    <button class="mode primary" data-run="course"><b><i class="blink">▶</i> START 출퇴근 코스</b><span>STAGE 1~3 이어서 · 약 15분</span></button>
+    <button class="mode c1" data-run="shadow"><b>STAGE 1 섀도잉</b><span id="shadowWho">듣고 따라 말하기 · 3분</span></button>
+    <button class="mode c2" data-run="impromptu"><b>STAGE 2 한마디</b><span>60초 즉흥 → 고칠 점 → 한 번 더 · 5분</span></button>
+    <button class="mode c3" data-run="pressure"><b>STAGE 3 압박 리허설</b><span>90초 보고 + 꼬리 질문 2번 · 5분</span></button>
+    <button class="mode c4" data-run="talk"><b>BONUS 대화</b><span>Claude와 말로 주고받기 · 원하는 만큼</span></button>
   </div>
   <p id="keyNote" class="msg" hidden>코치 키가 없어 수치만 나옵니다. 설정에서 넣어 주세요.</p>
   <p class="msg">출발 전에 시작하고, 달리는 동안에는 화면을 만지지 마세요. 끝낼 땐 차례가 왔을 때 “그만”이라고 말하면 됩니다.</p>
   <nav class="links">
+    <button data-show="speakers">화자 선택</button>
     <button data-show="history">기록</button>
     <button data-show="settings">설정</button>
   </nav>
@@ -55,9 +58,18 @@
   <button id="stop" class="stop">그만</button>
 </main>
 
+<main id="speakers" class="view" hidden>
+  <header class="top">
+    <h1>PLAYER SELECT · 화자 선택</h1>
+    <button data-show="home">돌아가기</button>
+  </header>
+  <p class="msg">섀도잉에서 따라 말할 사람을 고릅니다. 진도는 사람마다 따로 기억합니다.</p>
+  <div id="speakerList" class="modes"></div>
+</main>
+
 <main id="history" class="view" hidden>
   <header class="top">
-    <h1>기록</h1>
+    <h1>RECORD · 기록</h1>
     <button data-show="home">돌아가기</button>
   </header>
   <div id="historyList"></div>
@@ -65,7 +77,7 @@
 
 <main id="settings" class="view" hidden>
   <header class="top">
-    <h1>설정</h1>
+    <h1>OPTION · 설정</h1>
     <button data-show="home">돌아가기</button>
   </header>
   <section class="card">

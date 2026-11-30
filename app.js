@@ -6,7 +6,7 @@ import { createCoach } from './coach.js';
 import { runShadow, runImpromptu, runPressure, runTalk, runCourse } from './drills.js';
 
 const HISTORY_MAX = 300;
-const KEYS = { history: 'sd_hist', shadow: 'sd_shadow_pos', agenda: 'sd_agenda', apiKey: 'sd_key', pin: 'sd_pin', meter: 'sd_meter' };
+const KEYS = { history: 'sd_hist', shadow: 'sd_shadow_pos', shadowMap: 'sd_shadow_map', speaker: 'sd_speaker', agenda: 'sd_agenda', apiKey: 'sd_key', pin: 'sd_pin', meter: 'sd_meter' };
 const RUN = { shadow: runShadow, impromptu: runImpromptu, pressure: runPressure, talk: runTalk, course: runCourse };
 const MODE_NAME = { shadow: '섀도잉', impromptu: '한마디', pressure: '압박 리허설', talk: '대화' };
 
@@ -19,8 +19,14 @@ const readJson = (key, fallback) => {
 const store = {
   history: () => readJson(KEYS.history, []),
   add: (entry) => localStorage.setItem(KEYS.history, JSON.stringify([...store.history(), entry].slice(-HISTORY_MAX))),
-  shadowPos: () => readJson(KEYS.shadow, { video: 0, part: 0 }),
-  setShadowPos: (pos) => localStorage.setItem(KEYS.shadow, JSON.stringify(pos)),
+  /** 고른 화자(없거나 목록에서 빠졌으면 첫 사람) */
+  speaker: (speakers) => speakers.find((s) => s.name === localStorage.getItem(KEYS.speaker)) ?? speakers[0],
+  setSpeaker: (name) => localStorage.setItem(KEYS.speaker, name),
+  /** 화자별 섀도잉 진도. 화자를 고르기 전 판(진도 하나짜리)의 값은 첫 화자의 진도로 이어받는다. */
+  shadowPos: (name) => readJson(KEYS.shadowMap, {})[name]
+    ?? (name === app.data.shadow.speakers[0].name ? readJson(KEYS.shadow, null) : null)
+    ?? { video: 0, part: 0 },
+  setShadowPos: (name, pos) => localStorage.setItem(KEYS.shadowMap, JSON.stringify({ ...readJson(KEYS.shadowMap, {}), [name]: pos })),
   agenda: () => localStorage.getItem(KEYS.agenda) ?? '',
   meterOn: () => localStorage.getItem(KEYS.meter) !== 'off',
   setMeter: (on) => localStorage.setItem(KEYS.meter, on ? 'on' : 'off'),
@@ -30,6 +36,7 @@ function show(view) {
   for (const el of document.querySelectorAll('.view')) el.hidden = el.id !== view;
   if (view === 'home') renderHome();
   if (view === 'history') renderHistory();
+  if (view === 'speakers') renderSpeakers();
   if (view === 'settings') renderSettings();
   window.scrollTo(0, 0);
 }
@@ -71,6 +78,24 @@ function renderHome() {
   const fix = history.filter((h) => h.fix).at(-1)?.fix;
   setMsg($('lastFix'), fix ? `지난번 고칠 것 — ${fix}` : '');
   $('keyNote').hidden = Boolean(app.apiKey);
+  const who = store.speaker(app.data.shadow.speakers);
+  $('shadowWho').textContent = `${who.name} 따라 말하기 · 3분`;
+}
+
+// ── 화자 선택 ─────────────────────────────────────────
+const partsDone = (sp, pos) => sp.videos.slice(0, pos.video).reduce((a, v) => a + v.parts.length, 0) + pos.part;
+const partsTotal = (sp) => sp.videos.reduce((a, v) => a + v.parts.length, 0);
+
+function renderSpeakers() {
+  const { speakers } = app.data.shadow;
+  const current = store.speaker(speakers).name;
+  $('speakerList').replaceChildren(...speakers.map((sp, i) => {
+    const b = el('button', `mode c${(i % 4) + 1}${sp.name === current ? ' picked' : ''}`);
+    b.append(el('b', '', `${sp.name === current ? '▶ ' : ''}${sp.name}`),
+      el('span', '', `${sp.role} · ${partsDone(sp, store.shadowPos(sp.name))}/${partsTotal(sp)} 분량`));
+    b.addEventListener('click', () => { store.setSpeaker(sp.name); show('home'); });
+    return b;
+  }));
 }
 
 // ── 훈련 ──────────────────────────────────────────────
@@ -101,7 +126,7 @@ async function start(kind) {
   let failure = '';
   try {
     await RUN[kind](ctx);
-    ui.stage({ kind: 'coach', status: '끝', big: '수고했어요' });
+    ui.stage({ kind: 'coach', status: 'STAGE CLEAR', big: '수고했어요' });
     await speak('훈련 끝. 수고했어요.');
   } catch (err) {
     if (!(err instanceof Aborted)) failure = err instanceof Error ? err.message : String(err);
