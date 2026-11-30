@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="스피치 도장">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
@@ -31,6 +31,11 @@
     <h1 class="logo">SPEECH DOJO</h1>
     <span id="streak" class="chip"></span>
   </header>
+  <nav class="links">
+    <button data-show="speakers">화자 선택</button>
+    <button data-show="history">기록</button>
+    <button data-show="settings">설정</button>
+  </nav>
   <p id="lastFix" class="card" hidden></p>
   <p id="homeError" class="msg error" role="alert" hidden></p>
   <div class="modes">
@@ -42,11 +47,6 @@
   </div>
   <p id="keyNote" class="msg" hidden>코치 키가 없어 수치만 나옵니다. 설정에서 넣어 주세요.</p>
   <p class="msg">출발 전에 시작하고, 달리는 동안에는 화면을 만지지 마세요. 끝낼 땐 차례가 왔을 때 “그만”이라고 말하면 됩니다.</p>
-  <nav class="links">
-    <button data-show="speakers">화자 선택</button>
-    <button data-show="history">기록</button>
-    <button data-show="settings">설정</button>
-  </nav>
 </main>
 
 <main id="session" class="view" hidden>
@@ -113,6 +113,6 @@
   </section>
 </main>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

@@ -82,7 +82,7 @@ label { display: block; margin-bottom: 6px; font-weight: 700; color: var(--green
 .check { display: flex; align-items: center; gap: 10px; }
 .check input { width: 26px; height: 26px; accent-color: var(--yellow); }
 .row { display: flex; gap: 12px; margin-top: 12px; }
-.links { display: flex; gap: 12px; margin-top: auto; }
+.links { display: flex; gap: 12px; }  /* 위에 둔다 — 아래는 사파리 주소창에 가림(11/30 실기기) */
 .links button { flex: 1; padding: 12px 6px; }
 
 /* 입장 */
