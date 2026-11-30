@@ -1,0 +1,170 @@
+// 귀와 입으로만 돌아가는 진행부 — 읽어 주기(TTS)·받아쓰기(STT)·삑 소리·기다리기.
+// 폰 브라우저 기능만 쓴다. 아이폰은 사파리 탭에서만 받아쓰기가 된다(홈 화면 앱·크롬은 미확인/미지원).
+import { syllables } from './core.js';
+
+export class Aborted extends Error {
+  constructor() { super('중단'); this.name = 'Aborted'; }
+}
+
+const TICK_MS = 200;
+const state = { aborted: false, stopCurrent: null, audio: null };
+
+export function resetAbort() { state.aborted = false; }
+
+/** 지금 하던 것(읽기·듣기·대기)을 끊고 이후 단계도 전부 Aborted로 끝낸다 */
+export function abortAll() {
+  state.aborted = true;
+  window.speechSynthesis?.cancel();
+  state.stopCurrent?.();
+}
+
+const guard = () => { if (state.aborted) throw new Aborted(); };
+
+/** 사용자가 누른 그 순간에 불러야 한다 — 폰은 탭 안에서 시작한 소리만 이후에도 내 준다 */
+export function prime() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) {
+    state.audio ??= new Ctx();
+    state.audio.resume().catch(() => {});
+  }
+  if (window.speechSynthesis) {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+  }
+}
+
+/** 조건이 참이 될 때까지. 시간 초과면 false. 중단되면 Aborted. */
+export function until(cond, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const t0 = performance.now();
+    const id = setInterval(() => {
+      if (state.aborted) { clearInterval(id); reject(new Aborted()); }
+      else if (cond()) { clearInterval(id); resolve(true); }
+      else if (performance.now() - t0 >= timeoutMs) { clearInterval(id); resolve(false); }
+    }, 50);
+  });
+}
+
+/** n초 기다리며 남은 초를 알려 준다 */
+export async function wait(sec, onTick) {
+  guard();
+  const t0 = performance.now();
+  onTick?.(sec);
+  await until(() => {
+    onTick?.(Math.max(0, Math.ceil(sec - (performance.now() - t0) / 1000)));
+    return false;
+  }, sec * 1000);
+  onTick?.(null);
+}
+
+const koVoice = () => (window.speechSynthesis?.getVoices() ?? []).find((v) => v.lang?.startsWith('ko'));
+
+/** 한국어로 읽어 준다. 끝나면 resolve. */
+export function speak(text) {
+  return new Promise((resolve, reject) => {
+    if (state.aborted) return reject(new Aborted());
+    const synth = window.speechSynthesis;
+    if (!synth || !text) return resolve();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR';
+    const v = koVoice();
+    if (v) u.voice = v;
+    let settled = false;
+    const done = (fn, arg) => { if (settled) return; settled = true; clearTimeout(safety); state.stopCurrent = null; fn(arg); };
+    // 사파리는 가끔 onend를 안 준다 → 글자 수에 비례한 시간이 지나면 넘어간다
+    const safety = setTimeout(() => done(resolve), 4000 + text.length * 260);
+    u.onend = () => done(resolve);
+    u.onerror = () => (state.aborted ? done(reject, new Aborted()) : done(resolve));
+    state.stopCurrent = () => done(reject, new Aborted());
+    synth.speak(u);
+  });
+}
+
+/** 삑. 시작 신호·남은 시간 신호. */
+export async function beep(freq = 880, ms = 180) {
+  guard();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  state.audio ??= new Ctx();
+  const ctx = state.audio;
+  if (ctx.state === 'suspended') await ctx.resume();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.frequency.value = freq;
+  gain.gain.value = 0.25;
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + ms / 1000);
+  await new Promise((r) => setTimeout(r, ms + 60));
+}
+
+/**
+ * 받아쓰기로 듣는다.
+ * @param {{maxSec: number, silenceEndSec?: number, minSec?: number, warnAtSec?: number,
+ *          onText?: (t: string) => void, onTick?: (left: number|null) => void}} o
+ *   silenceEndSec: 말하다가 이만큼 조용하면 끝난 것으로 본다(minSec 이후에만)
+ * @returns {Promise<{text: string, events: {t: number, len: number}[], durationMs: number}>}
+ */
+export function listen(o) {
+  return new Promise((resolve, reject) => {
+    if (state.aborted) return reject(new Aborted());
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return reject(new Error('이 브라우저는 받아쓰기가 안 됩니다. 아이폰 사파리로 열어 주세요.'));
+    const t0 = performance.now();
+    const events = [];
+    let finals = '', interim = '', rec = null, settled = false, warned = false;
+    const text = () => `${finals} ${interim}`.replace(/\s+/g, ' ').trim();
+    const cleanup = () => {
+      settled = true;
+      clearInterval(timer);
+      state.stopCurrent = null;
+      o.onTick?.(null);
+      if (rec) { rec.onend = null; rec.onresult = null; rec.onerror = null; try { rec.stop(); } catch { /* 이미 멈춤 */ } }
+    };
+    const finish = () => { if (settled) return; cleanup(); resolve({ text: text(), events, durationMs: performance.now() - t0 }); };
+    const fail = (err) => { if (settled) return; cleanup(); reject(err); };
+
+    const start = () => {
+      rec = new SR();
+      rec.lang = 'ko-KR';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = (e) => {
+        interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) finals = `${finals} ${r[0].transcript}`; else interim += r[0].transcript;
+        }
+        const len = syllables(text());
+        if (!events.length || len > events.at(-1).len) events.push({ t: performance.now() - t0, len });
+        o.onText?.(text());
+      };
+      rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          fail(new Error('마이크·받아쓰기 권한이 꺼져 있어요. 사파리 설정에서 마이크를 허용해 주세요.'));
+        }
+      };
+      // 받아쓰기는 조용하거나 1분쯤 지나면 스스로 끝난다 → 시간이 남았으면 다시 건다
+      rec.onend = () => {
+        if (settled) return;
+        finals = text();
+        interim = '';
+        try { start(); } catch { finish(); }
+      };
+      rec.start();
+    };
+
+    const timer = setInterval(() => {
+      const el = (performance.now() - t0) / 1000;
+      if (state.aborted) return fail(new Aborted());
+      o.onTick?.(Math.max(0, Math.ceil(o.maxSec - el)));
+      if (o.warnAtSec && !warned && el >= o.warnAtSec) { warned = true; beep(660, 90).catch(() => {}); }
+      if (el >= o.maxSec) return finish();
+      const last = events.at(-1);
+      if (o.silenceEndSec && last && el >= (o.minSec ?? 0) && el - last.t / 1000 >= o.silenceEndSec) finish();
+    }, TICK_MS);
+    state.stopCurrent = () => fail(new Aborted());
+    try { start(); } catch (err) { fail(err instanceof Error ? err : new Error(String(err))); }
+  });
+}
