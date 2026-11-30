@@ -3,6 +3,7 @@ import { decryptJson, encryptJson } from './crypto.js';
 import { streakDays, localDate, numbersLine } from './core.js';
 import { Aborted, abortAll, resetAbort, speak, prime } from './voice.js';
 import { createCoach } from './coach.js';
+import { saveAudio, audioIds, clearAudio, unlockAudio } from './local.js';
 import { runShadow, runImpromptu, runPressure, runTalk, runCourse } from './drills.js';
 
 const HISTORY_MAX = 300;
@@ -113,6 +114,7 @@ const ui = {
 
 async function start(kind) {
   prime();                                   // 탭 안에서 소리를 풀어 둔다(폰은 첫 소리가 탭에서 나와야 한다)
+  unlockAudio();
   resetAbort();
   setMsg($('homeError'), '');
   ui.stage({ kind: 'think', status: '준비', big: '' });
@@ -182,6 +184,29 @@ function renderSettings() {
   $('agenda').value = store.agenda();
   $('agendaMsg').textContent = '';
   $('meter').checked = store.meterOn();
+  renderAudio();
+}
+
+// ── 광고 없는 섀도잉: 소리 묶음 ───────────────────────
+const allVideoIds = () => app.data.shadow.speakers.flatMap((sp) => sp.videos.map((v) => v.id));
+
+async function renderAudio(note = '') {
+  const have = new Set(await audioIds());
+  const all = allVideoIds();
+  const n = all.filter((id) => have.has(id)).length;
+  $('audioMsg').textContent = note || (n ? `폰에 ${n}/${all.length}편이 들어 있어요. 이 화자들은 광고 없이 재생됩니다.` : '아직 없어요. 지금은 유튜브 영상으로 재생합니다(광고가 나올 수 있음).');
+}
+
+async function loadAudio(e) {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  try {
+    const n = await saveAudio(files, (k) => { $('audioMsg').textContent = `저장 중… ${k}/${files.length}`; });
+    await renderAudio(n ? '' : 'm4a 파일이 없어요. 압축을 푼 폴더 안의 파일들을 골라 주세요.');
+  } catch (err) {
+    await renderAudio(`저장하지 못했어요: ${err?.message ?? err}`);
+  }
 }
 
 async function saveKey() {
@@ -208,6 +233,8 @@ for (const b of document.querySelectorAll('[data-run]')) b.addEventListener('cli
 for (const b of document.querySelectorAll('[data-show]')) b.addEventListener('click', () => show(b.dataset.show));
 $('stop').addEventListener('click', abortAll);
 $('meter').addEventListener('change', (e) => store.setMeter(e.target.checked));
+$('audioFiles').addEventListener('change', loadAudio);
+$('clearAudio').addEventListener('click', async () => { await clearAudio().catch(() => {}); renderAudio(); });
 $('saveKey').addEventListener('click', saveKey);
 $('deleteKey').addEventListener('click', deleteKey);
 $('saveAgenda').addEventListener('click', () => {

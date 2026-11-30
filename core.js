@@ -151,6 +151,24 @@ export function nextShadow(pos, videos) {
   return { video: (pos.video + 1) % videos.length, part: 0 };
 }
 
+export const LOCAL_GAP_SEC = 0.25;   // 폰용 소리 묶음에서 구절 사이에 넣는 무음
+
+/**
+ * 폰용 소리 묶음(영상 하나 = 파일 하나) 안에서 각 구절의 위치.
+ * 구절을 분량 순서대로 이어 붙이고 사이에 무음을 넣은 파일이라, 길이만으로 위치가 정해진다.
+ * build.mjs가 같은 함수로 파일을 만든다 — 둘이 어긋나면 엉뚱한 곳이 재생된다.
+ */
+export function localTimeline(parts, gap = LOCAL_GAP_SEC) {
+  let t = 0;
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  return parts.map((part) => part.map((p) => {
+    const len = p.e - p.s;
+    const seg = { s: r3(t), e: r3(t + len) };
+    t += len + gap;
+    return seg;
+  }));
+}
+
 /** 로컬 날짜 YYYY-MM-DD */
 export function localDate(now = new Date()) {
   const p = (n) => String(n).padStart(2, '0');

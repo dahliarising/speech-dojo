@@ -1,7 +1,8 @@
 // 세 가지 훈련의 흐름. 화면은 큰 글씨로 "지금 볼 것 하나"만 띄우고, 진행은 전부 소리로 한다.
 import {
-  speechMetrics, countFillers, numbersLine, shadowScore, isStopWord, pickCard, nextShadow, localDate,
+  speechMetrics, countFillers, numbersLine, shadowScore, isStopWord, pickCard, nextShadow, localDate, localTimeline,
 } from './core.js';
+import { getAudio, mountLocalPlayer } from './local.js';
 import { speak, listen, beep, wait, Aborted } from './voice.js';
 import { mountPlayer } from './yt.js';
 import { prosodyStats, prosodyLine } from './prosody.js';
@@ -70,21 +71,31 @@ export async function runShadow(ctx) {
   const { videos, name: speaker } = who;
   const pos = ctx.store.shadowPos(speaker);
   const video = videos[pos.video] ?? videos[0];
-  const phrases = video.parts[pos.part] ?? video.parts[0];
-  const label = `${video.title} ${pos.part + 1}/${video.parts.length}`;
-  const player = mountPlayer(ctx.playerBox, video.id, phrases[0].s);
+  const partIdx = video.parts[pos.part] ? pos.part : 0;
+  const phrases = video.parts[partIdx];
+  const label = `${video.title} ${partIdx + 1}/${video.parts.length}`;
+  // 폰에 소리 묶음이 있으면 그걸로(광고 없음), 없으면 유튜브 영상으로
+  const blob = await getAudio(video.id);
+  const at = blob ? localTimeline(video.parts)[partIdx] : phrases.map((p) => ({ s: p.s, e: p.e }));
+  const player = blob ? mountLocalPlayer(blob) : mountPlayer(ctx.playerBox, video.id, phrases[0].s);
   try {
-    ui.stage({ kind: 'think', status: '섀도잉 준비', big: '영상의 ▶ 를 한 번 눌러 주세요', sub: `${speaker} · ${label}` });
-    await speak('섀도잉. 영상의 재생 단추를 한 번 눌러 주세요.');
-    if (!(await player.started(120000))) throw new Error('영상이 재생되지 않았어요. 영상의 ▶ 를 직접 눌러야 시작됩니다.');
-    player.pause();
+    if (blob) {
+      ui.stage({ kind: 'think', status: '섀도잉 준비', big: speaker, sub: label });
+      await speak(`섀도잉. ${speaker}.`);
+      if (!(await player.started())) throw new Error('폰에 넣어 둔 소리 파일을 못 열었어요. 설정에서 소리 묶음을 다시 불러와 주세요.');
+    } else {
+      ui.stage({ kind: 'think', status: '섀도잉 준비', big: '영상의 ▶ 를 한 번 눌러 주세요', sub: `${speaker} · ${label}` });
+      await speak('섀도잉. 영상의 재생 단추를 한 번 눌러 주세요.');
+      if (!(await player.started(120000))) throw new Error('영상이 재생되지 않았어요. 영상의 ▶ 를 직접 눌러야 시작됩니다.');
+      player.pause();
+    }
     await speak('한 구절을 듣고, 삑 소리 뒤에 속도와 끊는 곳까지 똑같이 따라 말하세요.');
     const takes = [];
     const frames = [];
     for (const [i, p] of phrases.entries()) {
       const n = `${i + 1}/${phrases.length}`;
       ui.stage({ kind: 'hear', status: `듣기 ${n}`, big: p.t });
-      if (!(await player.playSegment(p.s, p.e))) throw new Error('영상 재생 위치를 못 받았어요. 화면을 켠 채로 다시 시작해 주세요.');
+      if (!(await player.playSegment(at[i].s, at[i].e))) throw new Error(blob ? '소리를 틀지 못했어요. 화면을 켠 채로 다시 시작해 주세요.' : '영상 재생 위치를 못 받았어요. 화면을 켠 채로 다시 시작해 주세요.');
       ui.stage({ kind: 'say', status: `따라 말하기 ${n}`, big: p.t });
       const refSec = p.e - p.s;
       const r = await take(ctx, { maxSec: refSec * 1.5 + 2.5, silenceEndSec: 1.3 });

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#000000">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; connect-src 'self' https://api.anthropic.com; frame-src https://www.youtube.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; connect-src 'self' https://api.anthropic.com; media-src 'self' blob: data:; frame-src https://www.youtube.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>스피치 도장</title>
 <!-- 홈 화면 아이콘. 웹 앱(전체 화면) 설정은 일부러 넣지 않았다 — 홈 화면 앱에서 받아쓰기가 되는지 미확인 -->
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -99,6 +99,13 @@
     <textarea id="agenda" rows="3" placeholder="비워 두면 준비된 상황 카드로 연습합니다"></textarea>
     <div class="row"><button id="saveAgenda">저장</button></div>
     <p id="agendaMsg" class="msg" role="status"></p>
+  </section>
+  <section class="card">
+    <label for="audioFiles">광고 없는 섀도잉 — 소리 묶음 불러오기</label>
+    <input id="audioFiles" type="file" accept=".m4a,audio/mp4,audio/x-m4a" multiple>
+    <div class="row"><button id="clearAudio">폰에서 지우기</button></div>
+    <p id="audioMsg" class="msg" role="status"></p>
+    <p class="msg">받은 zip을 파일 앱에서 눌러 압축을 푼 뒤, 위 칸에서 폴더 안 m4a 파일을 전부 고르세요(선택 › 모두 선택). 한 번만 하면 됩니다.</p>
   </section>
   <section class="card">
     <label class="check"><input id="meter" type="checkbox"> 성량·억양 측정</label>
