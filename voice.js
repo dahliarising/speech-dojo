@@ -1,6 +1,7 @@
 // 귀와 입으로만 돌아가는 진행부 — 읽어 주기(TTS)·받아쓰기(STT)·삑 소리·기다리기.
 // 폰 브라우저 기능만 쓴다. 아이폰은 사파리 탭에서만 받아쓰기가 된다(홈 화면 앱·크롬은 미확인/미지원).
 import { syllables } from './core.js';
+import { rmsDb, detectPitch, FRAME_SEC } from './prosody.js';
 
 export class Aborted extends Error {
   constructor() { super('중단'); this.name = 'Aborted'; }
@@ -99,12 +100,40 @@ export async function beep(freq = 880, ms = 180) {
   await new Promise((r) => setTimeout(r, ms + 60));
 }
 
+/** 받아쓰기와 나란히 마이크 파형을 받아 성량·높이를 프레임마다 잰다 */
+async function startMeter() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  state.audio ??= new Ctx();
+  const ctx = state.audio;
+  if (ctx.state === 'suspended') await ctx.resume();
+  const source = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  source.connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const frames = [];
+  const id = setInterval(() => {
+    analyser.getFloatTimeDomainData(buf);
+    frames.push({ db: rmsDb(buf), f0: detectPitch(buf, ctx.sampleRate) });
+  }, FRAME_SEC * 1000);
+  return {
+    frames,
+    stop() {
+      clearInterval(id);
+      source.disconnect();
+      for (const t of stream.getTracks()) t.stop();
+    },
+  };
+}
+
 /**
  * 받아쓰기로 듣는다.
  * @param {{maxSec: number, silenceEndSec?: number, minSec?: number, warnAtSec?: number,
- *          onText?: (t: string) => void, onTick?: (left: number|null) => void}} o
+ *          meter?: boolean, onText?: (t: string) => void, onTick?: (left: number|null) => void}} o
+ *   meter: 성량·억양도 같이 잰다(마이크를 한 번 더 연다 — 폰에서 받아쓰기와 부딪치면 frames가 비거나 글이 안 온다)
  *   silenceEndSec: 말하다가 이만큼 조용하면 끝난 것으로 본다(minSec 이후에만)
- * @returns {Promise<{text: string, events: {t: number, len: number}[], durationMs: number}>}
+ * @returns {Promise<{text: string, events: {t: number, len: number}[], durationMs: number, frames: {db: number, f0: number}[]}>}
  */
 export function listen(o) {
   return new Promise((resolve, reject) => {
@@ -113,16 +142,17 @@ export function listen(o) {
     if (!SR) return reject(new Error('이 브라우저는 받아쓰기가 안 됩니다. 아이폰 사파리로 열어 주세요.'));
     const t0 = performance.now();
     const events = [];
-    let finals = '', interim = '', rec = null, settled = false, warned = false;
+    let finals = '', interim = '', rec = null, settled = false, warned = false, meter = null;
     const text = () => `${finals} ${interim}`.replace(/\s+/g, ' ').trim();
     const cleanup = () => {
       settled = true;
       clearInterval(timer);
       state.stopCurrent = null;
       o.onTick?.(null);
+      meter?.stop();
       if (rec) { rec.onend = null; rec.onresult = null; rec.onerror = null; try { rec.stop(); } catch { /* 이미 멈춤 */ } }
     };
-    const finish = () => { if (settled) return; cleanup(); resolve({ text: text(), events, durationMs: performance.now() - t0 }); };
+    const finish = () => { if (settled) return; cleanup(); resolve({ text: text(), events, durationMs: performance.now() - t0, frames: meter?.frames ?? [] }); };
     const fail = (err) => { if (settled) return; cleanup(); reject(err); };
 
     const start = () => {
@@ -165,6 +195,10 @@ export function listen(o) {
       if (o.silenceEndSec && last && el >= (o.minSec ?? 0) && el - last.t / 1000 >= o.silenceEndSec) finish();
     }, TICK_MS);
     state.stopCurrent = () => fail(new Aborted());
+    // 측정기는 못 켜도 훈련은 계속한다(수치만 빠진다)
+    if (o.meter && navigator.mediaDevices?.getUserMedia) {
+      startMeter().then((m) => (settled ? m.stop() : (meter = m))).catch(() => {});
+    }
     try { start(); } catch (err) { fail(err instanceof Error ? err : new Error(String(err))); }
   });
 }

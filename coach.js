@@ -1,5 +1,6 @@
 // Claude 코치 — 폰 브라우저에서 Messages API를 직접 부른다(키는 이 폰에만, 비번으로 잠가 저장).
 import { parseCoach } from './core.js';
+import { prosodyNumbers } from './prosody.js';
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-opus-5-5';
@@ -17,10 +18,11 @@ const BASE = `당신은 한국어 스피치 코치입니다. 훈련자는 운전
 - 각 항목은 한 문장, 40자 안팎의 구어체 존댓말. 기호·괄호·영어 약어·숫자 목록을 쓰지 않습니다.
 - 원고는 폰 받아쓰기라 오탈자와 빠진 말이 있습니다. 표기는 지적하지 않습니다.
 - 칭찬은 실제로 한 것만 구체적으로. 고칠 점은 구조·내용·말버릇 중 효과가 가장 큰 하나만, 다음 시도에서 바로 할 수 있는 행동으로.
-- 함께 받은 수치(속도·막힘·군말)는 추정치입니다. 원고와 어긋나면 원고를 믿습니다.`;
+- 함께 받은 수치(속도·막힘·군말·억양·성량)는 추정치입니다. 원고와 어긋나면 원고를 믿습니다.
+- 억양 폭이 좁거나 구절 끝이 흐려지는 것이 가장 큰 문제라면, 고칠 점을 내용 대신 그것으로 골라도 됩니다.`;
 
-const metricsText = (m, f) => (m.silent ? '말소리 없음' :
-  `속도 ${m.pace}음절/초, 말 시작까지 ${m.startDelaySec}초, 2초 이상 막힘 ${m.blocks}번(최장 ${m.longestPauseSec}초), 군말 후보 ${f.total}개 ${JSON.stringify(f.byWord)}, 전체 ${m.durationSec}초`);
+const metricsText = (m, f, p) => (m.silent ? '말소리 없음' :
+  `속도 ${m.pace}음절/초, 말 시작까지 ${m.startDelaySec}초, 2초 이상 막힘 ${m.blocks}번(최장 ${m.longestPauseSec}초), 군말 후보 ${f.total}개 ${JSON.stringify(f.byWord)}, 전체 ${m.durationSec}초, ${prosodyNumbers(p)}`);
 
 /**
  * @param {string} apiKey
@@ -67,13 +69,13 @@ export function createCoach(apiKey, goal) {
   const system = `${BASE}\n훈련 목표: ${goal}`;
   return {
     /** 한마디 1차: 잘한 것 하나 + 고칠 것 하나 */
-    first({ topic, focus, transcript, metrics, fillers, lastFix }) {
+    first({ topic, focus, transcript, metrics, fillers, prosody, lastFix }) {
       return call(apiKey, system, [{
         role: 'user',
         content: `즉흥 60초 스피치입니다. 결론, 이유, 사례, 다시 결론 순서를 연습합니다.
 주제: ${topic}
 오늘 포인트: ${focus}
-${lastFix ? `지난번에 받은 고칠 점: ${lastFix} (이번에 지켰는지도 보세요)\n` : ''}수치: ${metricsText(metrics, fillers)}
+${lastFix ? `지난번에 받은 고칠 점: ${lastFix} (이번에 지켰는지도 보세요)\n` : ''}수치: ${metricsText(metrics, fillers, prosody)}
 받아쓴 원고:
 ${transcript || '(말소리 없음)'}
 
@@ -81,7 +83,7 @@ good에는 잘한 것 하나, fix에는 바로 다시 할 때 고칠 것 하나�
       }], obj(['good', 'fix']));
     },
     /** 한마디 2차: 고쳤는지 비교 */
-    retry({ topic, fix, first, second, metrics, fillers }) {
+    retry({ topic, fix, first, second, metrics, fillers, prosody }) {
       return call(apiKey, system, [{
         role: 'user',
         content: `같은 주제로 두 번 말했습니다. 두 번째는 "${fix}"를 고치려는 시도입니다.
@@ -91,7 +93,7 @@ ${first || '(말소리 없음)'}
 
 두 번째 원고:
 ${second || '(말소리 없음)'}
-두 번째 수치: ${metricsText(metrics, fillers)}
+두 번째 수치: ${metricsText(metrics, fillers, prosody)}
 
 improved에는 두 번째에서 실제로 나아진 것(없으면 솔직하게 그대로라고), next에는 다음 훈련 때 기억할 것 하나를 쓰세요.`,
       }], obj(['improved', 'next']));
@@ -130,13 +132,13 @@ good에 잘한 것 하나, fix에 다음 대화에서 고칠 말버릇이나 구
       }], obj(['good', 'fix']));
     },
     /** 압박 리허설 마무리 */
-    debrief(scenario, turns, metrics, fillers) {
+    debrief(scenario, turns, metrics, fillers, prosody) {
       return call(apiKey, system, [{
         role: 'user',
         content: `압박 리허설이 끝났습니다. 보고 한 번과 꼬리 질문 답변들입니다.
 상황: ${scenario}
 ${turns.map((t) => `${t.who}: ${t.text || '(말소리 없음)'}`).join('\n')}
-첫 보고 수치: ${metricsText(metrics, fillers)}
+첫 보고 수치: ${metricsText(metrics, fillers, prosody)}
 
 결론이 먼저 나왔는지, 질문에 바로 답했는지를 중심으로 good에 잘한 것 하나, fix에 실제 보고에서 고칠 것 하나를 쓰세요.`,
       }], obj(['good', 'fix']));

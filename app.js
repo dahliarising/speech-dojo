@@ -6,7 +6,7 @@ import { createCoach } from './coach.js';
 import { runShadow, runImpromptu, runPressure, runTalk, runCourse } from './drills.js';
 
 const HISTORY_MAX = 300;
-const KEYS = { history: 'sd_hist', shadow: 'sd_shadow_pos', agenda: 'sd_agenda', apiKey: 'sd_key', pin: 'sd_pin' };
+const KEYS = { history: 'sd_hist', shadow: 'sd_shadow_pos', agenda: 'sd_agenda', apiKey: 'sd_key', pin: 'sd_pin', meter: 'sd_meter' };
 const RUN = { shadow: runShadow, impromptu: runImpromptu, pressure: runPressure, talk: runTalk, course: runCourse };
 const MODE_NAME = { shadow: '섀도잉', impromptu: '한마디', pressure: '압박 리허설', talk: '대화' };
 
@@ -22,6 +22,8 @@ const store = {
   shadowPos: () => readJson(KEYS.shadow, { video: 0, part: 0 }),
   setShadowPos: (pos) => localStorage.setItem(KEYS.shadow, JSON.stringify(pos)),
   agenda: () => localStorage.getItem(KEYS.agenda) ?? '',
+  meterOn: () => localStorage.getItem(KEYS.meter) !== 'off',
+  setMeter: (on) => localStorage.setItem(KEYS.meter, on ? 'on' : 'off'),
 };
 
 function show(view) {
@@ -124,8 +126,10 @@ function entryNode(h) {
   box.append(el('h2', '', `${h.d} · ${MODE_NAME[h.mode] ?? h.mode} — ${h.topic}`));
   if (h.mode === 'shadow') {
     box.append(el('p', '', `${h.hit}/${h.total} 구절 따라 말함${h.speedRatio ? ` · 원본 대비 ${h.speedRatio}배 길이` : ''}`));
+    if (h.span !== undefined) box.append(el('p', '', `억양 폭 ${h.origSpan ? `원본 ${h.origSpan} · ` : ''}나 ${h.span}반음`));
   } else {
     box.append(el('p', '', numbersLine({ pace: h.pace, blocks: h.blocks, silent: !h.pace }, { total: h.fillers ?? 0 })));
+    if (h.span !== undefined) box.append(el('p', '', `억양 폭 ${h.span}반음 · 구절 끝 크기 ${h.endDrop}dB`));
     if (h.good) box.append(el('p', '', `잘한 것: ${h.good}`));
     if (h.improved) box.append(el('p', '', `나아진 것: ${h.improved}`));
     if (h.fix) box.append(el('p', 'fix', `고칠 것: ${h.fix}`));
@@ -152,6 +156,7 @@ function renderSettings() {
   $('keyMsg').textContent = app.apiKey ? '키가 저장돼 있어요.' : '저장된 키가 없어요.';
   $('agenda').value = store.agenda();
   $('agendaMsg').textContent = '';
+  $('meter').checked = store.meterOn();
 }
 
 async function saveKey() {
@@ -177,6 +182,7 @@ $('pin').addEventListener('input', (e) => {
 for (const b of document.querySelectorAll('[data-run]')) b.addEventListener('click', () => start(b.dataset.run));
 for (const b of document.querySelectorAll('[data-show]')) b.addEventListener('click', () => show(b.dataset.show));
 $('stop').addEventListener('click', abortAll);
+$('meter').addEventListener('change', (e) => store.setMeter(e.target.checked));
 $('saveKey').addEventListener('click', saveKey);
 $('deleteKey').addEventListener('click', deleteKey);
 $('saveAgenda').addEventListener('click', () => {

@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.anthropic.com; frame-src https://www.youtube.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com; frame-src https://www.youtube.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>스피치 도장</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <main id="gate" class="view">
+  <p class="mascot" aria-hidden="true">🐥</p>
   <h1>스피치 도장</h1>
   <label for="pin">입장 비번</label>
   <input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="pinMsg">
@@ -19,17 +22,17 @@
 
 <main id="home" class="view" hidden>
   <header class="top">
-    <h1>스피치 도장</h1>
+    <h1>🐥 스피치 도장</h1>
     <span id="streak" class="chip"></span>
   </header>
   <p id="lastFix" class="card" hidden></p>
   <p id="homeError" class="msg error" role="alert" hidden></p>
   <div class="modes">
-    <button class="mode primary" data-run="course"><b>출퇴근 코스</b><span>셋을 이어서 · 약 15분</span></button>
-    <button class="mode" data-run="shadow"><b>① 섀도잉</b><span>앵커를 듣고 따라 말하기 · 3분</span></button>
-    <button class="mode" data-run="impromptu"><b>② 한마디</b><span>60초 즉흥 → 고칠 점 → 한 번 더 · 5분</span></button>
-    <button class="mode" data-run="pressure"><b>③ 압박 리허설</b><span>90초 보고 + 꼬리 질문 2번 · 5분</span></button>
-    <button class="mode" data-run="talk"><b>④ 대화</b><span>Claude와 말로 주고받기 · 원하는 만큼</span></button>
+    <button class="mode primary" data-run="course"><b>🚗 출퇴근 코스</b><span>셋을 이어서 · 약 15분</span></button>
+    <button class="mode" data-run="shadow"><b>🎧 섀도잉</b><span>앵커를 듣고 따라 말하기 · 3분</span></button>
+    <button class="mode" data-run="impromptu"><b>💬 한마디</b><span>60초 즉흥 → 고칠 점 → 한 번 더 · 5분</span></button>
+    <button class="mode" data-run="pressure"><b>🔥 압박 리허설</b><span>90초 보고 + 꼬리 질문 2번 · 5분</span></button>
+    <button class="mode" data-run="talk"><b>🫧 대화</b><span>Claude와 말로 주고받기 · 원하는 만큼</span></button>
   </div>
   <p id="keyNote" class="msg" hidden>코치 키가 없어 수치만 나옵니다. 설정에서 넣어 주세요.</p>
   <p class="msg">출발 전에 시작하고, 달리는 동안에는 화면을 만지지 마세요. 끝낼 땐 차례가 왔을 때 “그만”이라고 말하면 됩니다.</p>
@@ -80,6 +83,10 @@
     <textarea id="agenda" rows="3" placeholder="비워 두면 준비된 상황 카드로 연습합니다"></textarea>
     <div class="row"><button id="saveAgenda">저장</button></div>
     <p id="agendaMsg" class="msg" role="status"></p>
+  </section>
+  <section class="card">
+    <label class="check"><input id="meter" type="checkbox"> 성량·억양 측정</label>
+    <p class="msg">말하는 동안 마이크 파형으로 억양 폭과 문장 끝 성량을 잽니다. 받아쓰기가 막히는 폰에서는 스스로 꺼집니다.</p>
   </section>
 </main>
 
