@@ -141,3 +141,6 @@ label { display: block; margin-bottom: 6px; font-weight: 700; color: var(--green
 .entry .fix { color: var(--yellow); font-weight: 700; }
 .entry summary { color: var(--dim); cursor: pointer; margin-top: 6px; }
 .entry .said { white-space: pre-wrap; color: var(--dim); font-size: 15px; }
+
+/* 아이폰 사파리 아래 떠 있는 주소창이 맨 아래 버튼을 가린다(11/30 실제 폰에서 확인) → 화면 아래에 여유를 둔다 */
+.view { padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px); }
