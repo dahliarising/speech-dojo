@@ -77,8 +77,9 @@ export function mountLocalPlayer(blob) {
       el.volume = 1;
       el.currentTime = s;
       try { await el.play(); } catch { return false; }
-      await until(() => el.currentTime >= e || el.ended, (e - s + 4) * 1000);
+      const r = await until(() => el.currentTime >= e || el.ended, (e - s + 4) * 1000);
       el.pause();
+      if (r === 'skip') return true;
       // 재생 위치가 거의 안 움직였으면 실제로는 소리가 안 난 것 — 실패로 알린다
       return el.currentTime - s > Math.min(0.5, (e - s) / 2);
     },

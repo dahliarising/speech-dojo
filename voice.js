@@ -1,6 +1,6 @@
 // 귀와 입으로만 돌아가는 진행부 — 읽어 주기(TTS)·받아쓰기(STT)·삑 소리·기다리기.
 // 폰 브라우저 기능만 쓴다. 아이폰은 사파리 탭에서만 받아쓰기가 된다(홈 화면 앱·크롬은 미확인/미지원).
-import { syllables } from './core.js';
+import { syllables, isSkipWord } from './core.js';
 import { rmsDb, detectPitch, FRAME_SEC } from './prosody.js';
 
 export class Aborted extends Error {
@@ -8,7 +8,7 @@ export class Aborted extends Error {
 }
 
 const TICK_MS = 200;
-const state = { aborted: false, stopCurrent: null, audio: null };
+const state = { aborted: false, stopCurrent: null, skipCurrent: null, audio: null };
 
 export function resetAbort() { state.aborted = false; }
 
@@ -29,6 +29,11 @@ export function abortAll() {
 
 const guard = () => { if (state.aborted) throw new Aborted(); };
 
+/** 지금 차례(읽기·대기·듣기·원본 재생) 하나만 끝내고 다음으로 넘어간다. 훈련은 계속된다. */
+export function skipStep() {
+  state.skipCurrent?.();
+}
+
 /** 사용자가 누른 그 순간에 불러야 한다 — 폰은 탭 안에서 시작한 소리만 이후에도 내 준다 */
 export function prime() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -43,14 +48,17 @@ export function prime() {
   }
 }
 
-/** 조건이 참이 될 때까지. 시간 초과면 false. 중단되면 Aborted. */
+/** 조건이 참이 될 때까지. 시간 초과면 false, 건너뛰기면 'skip'. 중단되면 Aborted. */
 export function until(cond, timeoutMs) {
   return new Promise((resolve, reject) => {
     const t0 = performance.now();
+    const end = (fn, v) => { clearInterval(id); if (state.skipCurrent === skip) state.skipCurrent = null; fn(v); };
+    const skip = () => end(resolve, 'skip');
+    state.skipCurrent = skip;
     const id = setInterval(() => {
-      if (state.aborted) { clearInterval(id); reject(new Aborted()); }
-      else if (cond()) { clearInterval(id); resolve(true); }
-      else if (performance.now() - t0 >= timeoutMs) { clearInterval(id); resolve(false); }
+      if (state.aborted) end(reject, new Aborted());
+      else if (cond()) end(resolve, true);
+      else if (performance.now() - t0 >= timeoutMs) end(resolve, false);
     }, 50);
   });
 }
@@ -81,12 +89,13 @@ export function speak(text) {
     const v = koVoice();
     if (v) u.voice = v;
     let settled = false;
-    const done = (fn, arg) => { if (settled) return; settled = true; clearTimeout(safety); state.stopCurrent = null; fn(arg); };
+    const done = (fn, arg) => { if (settled) return; settled = true; clearTimeout(safety); state.stopCurrent = null; state.skipCurrent = null; fn(arg); };
     // 사파리는 가끔 onend를 안 준다 → 글자 수에 비례한 시간이 지나면 넘어간다
     const safety = setTimeout(() => done(resolve), 4000 + text.length * 260);
     u.onend = () => done(resolve);
     u.onerror = () => (state.aborted ? done(reject, new Aborted()) : done(resolve));
     state.stopCurrent = () => done(reject, new Aborted());
+    state.skipCurrent = () => { synth.cancel(); done(resolve); };
     synth.speak(u);
   });
 }
@@ -157,6 +166,7 @@ export function listen(o) {
       settled = true;
       clearInterval(timer);
       state.stopCurrent = null;
+      state.skipCurrent = null;
       o.onTick?.(null);
       meter?.stop();
       if (rec) { rec.onend = null; rec.onresult = null; rec.onerror = null; try { rec.stop(); } catch { /* 이미 멈춤 */ } }
@@ -179,6 +189,7 @@ export function listen(o) {
         const len = syllables(text());
         if (!events.length || len > events.at(-1).len) events.push({ t: performance.now() - t0, len });
         o.onText?.(text());
+        if (isSkipWord(text())) finish();       // "다음"이라고 하면 바로 넘어간다
       };
       rec.onerror = (e) => {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
@@ -205,6 +216,7 @@ export function listen(o) {
       if (o.silenceEndSec && last && el >= (o.minSec ?? 0) && el - last.t / 1000 >= o.silenceEndSec) finish();
     }, TICK_MS);
     state.stopCurrent = () => fail(new Aborted());
+    state.skipCurrent = () => finish();
     // 측정기는 못 켜도 훈련은 계속한다(수치만 빠진다)
     if (o.meter && navigator.mediaDevices?.getUserMedia) {
       startMeter().then((m) => (settled ? m.stop() : (meter = m))).catch(() => {});

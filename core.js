@@ -104,6 +104,9 @@ export function shadowScore(takes) {
 /** 운전 중 말로 훈련을 끝내는 낱말인가 */
 export const isStopWord = (text) => /^(그만|종료|훈련종료|스톱|끝내자)$/.test(norm(text));
 
+/** 운전 중 말로 지금 차례를 건너뛰는 낱말인가 */
+export const isSkipWord = (text) => /^(다음|건너뛰기|건너뛰어|넘어가|넘어가자|패스|스킵)$/.test(norm(text));
+
 /** 최근에 안 한 카드. 다 했으면 가장 오래전에 한 것. */
 export function pickCard(cards, history, mode) {
   const done = history.filter((h) => h.mode === mode).slice(-RECENT_SKIP).map((h) => h.topic);

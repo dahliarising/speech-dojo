@@ -1,7 +1,7 @@
 // 입장(비번) → 홈 → 훈련 → 기록·설정. 기록과 키는 이 폰의 localStorage에만 둔다.
 import { decryptJson, encryptJson } from './crypto.js';
 import { streakDays, localDate, numbersLine } from './core.js';
-import { Aborted, abortAll, resetAbort, speak, prime } from './voice.js';
+import { Aborted, abortAll, resetAbort, speak, prime, skipStep } from './voice.js';
 import { createCoach } from './coach.js';
 import { saveAudio, audioIds, clearAudio, unlockAudio } from './local.js';
 import { runShadow, runImpromptu, runPressure, runTalk, runCourse } from './drills.js';
@@ -232,6 +232,7 @@ $('pin').addEventListener('input', (e) => {
 for (const b of document.querySelectorAll('[data-run]')) b.addEventListener('click', () => start(b.dataset.run));
 for (const b of document.querySelectorAll('[data-show]')) b.addEventListener('click', () => show(b.dataset.show));
 $('stop').addEventListener('click', abortAll);
+$('skip').addEventListener('click', skipStep);
 $('meter').addEventListener('change', (e) => store.setMeter(e.target.checked));
 $('audioFiles').addEventListener('change', loadAudio);
 $('clearAudio').addEventListener('click', async () => { await clearAudio().catch(() => {}); renderAudio(); });

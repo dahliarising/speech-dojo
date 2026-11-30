@@ -1,6 +1,6 @@
 // 세 가지 훈련의 흐름. 화면은 큰 글씨로 "지금 볼 것 하나"만 띄우고, 진행은 전부 소리로 한다.
 import {
-  speechMetrics, countFillers, numbersLine, shadowScore, isStopWord, pickCard, nextShadow, localDate, localTimeline,
+  speechMetrics, countFillers, numbersLine, shadowScore, isStopWord, isSkipWord, pickCard, nextShadow, localDate, localTimeline,
 } from './core.js';
 import { getAudio, mountLocalPlayer } from './local.js';
 import { speak, listen, beep, wait, Aborted } from './voice.js';
@@ -24,6 +24,7 @@ async function take(ctx, o) {
   await beep();
   const r = await hear(ctx, o);
   if (isStopWord(r.text)) throw new Aborted();
+  if (isSkipWord(r.text)) return { ...r, text: '', metrics: speechMetrics([], r.durationMs), fillers: countFillers(''), skipped: true };
   return { ...r, metrics: speechMetrics(r.events, r.durationMs), fillers: countFillers(r.text) };
 }
 
@@ -206,6 +207,7 @@ export async function runTalk(ctx) {
     await beep(880, 90);
     const r = await hear(ctx, { maxSec: TALK_TURN_SEC, silenceEndSec: 3, minSec: 2 });
     if (isStopWord(r.text)) break;
+    if (isSkipWord(r.text)) { turns.pop(); continue; }   // "다음" = 다른 질문으로
     if (!r.text) {
       if (++quiet >= 2) break;               // 두 번 연속 안 들리면 끝낸다
       turns.pop();

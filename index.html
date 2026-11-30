@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="스피치 도장">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -46,7 +46,7 @@
     <button class="mode c4" data-run="talk"><b>BONUS 대화</b><span>Claude와 말로 주고받기 · 원하는 만큼</span></button>
   </div>
   <p id="keyNote" class="msg" hidden>코치 키가 없어 수치만 나옵니다. 설정에서 넣어 주세요.</p>
-  <p class="msg">출발 전에 시작하고, 달리는 동안에는 화면을 만지지 마세요. 끝낼 땐 차례가 왔을 때 “그만”이라고 말하면 됩니다.</p>
+  <p class="msg">출발 전에 시작하고, 달리는 동안에는 화면을 만지지 마세요. 끝낼 땐 차례가 왔을 때 “그만”이라고 말하면 됩니다. 지금 차례만 넘기려면 “다음”이라고 말하거나 「건너뛰기」를 누르세요.</p>
 </main>
 
 <main id="session" class="view" hidden>
@@ -59,7 +59,10 @@
   <div id="player" class="player"></div>
   <p id="live" class="live" aria-live="off"></p>
   <p id="sessionError" class="msg error" role="alert" hidden></p>
-  <button id="stop" class="stop">그만</button>
+  <div class="row ctl">
+    <button id="skip" class="skip">건너뛰기 ▶▶</button>
+    <button id="stop" class="stop">그만</button>
+  </div>
 </main>
 
 <main id="speakers" class="view" hidden>
@@ -113,6 +116,6 @@
   </section>
 </main>
 
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>
