@@ -12,6 +12,14 @@ const state = { aborted: false, stopCurrent: null, audio: null };
 
 export function resetAbort() { state.aborted = false; }
 
+/**
+ * 아이폰 사파리 소리 경로. 마이크를 한 번 쓰면 이후 소리가 수화기(귀에 대는 쪽)로 작게 나가는 일이 있어(추정, 11/30 "손석희 안 나온다"),
+ * 틀 때는 'playback', 들을 때는 'play-and-record'로 바꿔 준다. 지원 안 하는 브라우저에서는 아무 일도 안 한다.
+ */
+export function audioMode(kind) {
+  try { if (navigator.audioSession) navigator.audioSession.type = kind; } catch { /* 지원 안 함 */ }
+}
+
 /** 지금 하던 것(읽기·듣기·대기)을 끊고 이후 단계도 전부 Aborted로 끝낸다 */
 export function abortAll() {
   state.aborted = true;
@@ -67,6 +75,7 @@ export function speak(text) {
     if (state.aborted) return reject(new Aborted());
     const synth = window.speechSynthesis;
     if (!synth || !text) return resolve();
+    audioMode('playback');
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ko-KR';
     const v = koVoice();
@@ -156,6 +165,7 @@ export function listen(o) {
     const fail = (err) => { if (settled) return; cleanup(); reject(err); };
 
     const start = () => {
+      audioMode('play-and-record');
       rec = new SR();
       rec.lang = 'ko-KR';
       rec.continuous = true;

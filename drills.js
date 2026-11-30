@@ -95,7 +95,7 @@ export async function runShadow(ctx) {
     for (const [i, p] of phrases.entries()) {
       const n = `${i + 1}/${phrases.length}`;
       ui.stage({ kind: 'hear', status: `듣기 ${n}`, big: p.t });
-      if (!(await player.playSegment(at[i].s, at[i].e))) throw new Error(blob ? '소리를 틀지 못했어요. 화면을 켠 채로 다시 시작해 주세요.' : '영상 재생 위치를 못 받았어요. 화면을 켠 채로 다시 시작해 주세요.');
+      if (!(await player.playSegment(at[i].s, at[i].e))) throw new Error(blob ? '폰에 저장한 소리를 틀지 못했어요(재생이 멈춰 있음). 무음 모드를 끄고 화면을 켠 채로 다시 시작해 주세요.' : '영상 재생 위치를 못 받았어요. 화면을 켠 채로 다시 시작해 주세요.');
       ui.stage({ kind: 'say', status: `따라 말하기 ${n}`, big: p.t });
       const refSec = p.e - p.s;
       const r = await take(ctx, { maxSec: refSec * 1.5 + 2.5, silenceEndSec: 1.3 });

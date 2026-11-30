@@ -1,6 +1,6 @@
 // 광고 없는 섀도잉 — 폰에 넣어 둔 소리 묶음(영상 하나 = m4a 하나)을 IndexedDB에 두고 틀어 준다.
 // 소리 파일은 저작권 있는 원본이라 사이트에는 없다. 맥에서 만든 묶음을 사용자가 폰으로 옮겨 설정에서 불러온다.
-import { until } from './voice.js';
+import { until, audioMode } from './voice.js';
 
 const DB = 'sd-audio';
 const STORE = 'files';
@@ -73,11 +73,14 @@ export function mountLocalPlayer(blob) {
     started: async () => until(() => ready, 10000),
     pause: () => el.pause(),
     async playSegment(s, e) {
+      audioMode('playback');
+      el.volume = 1;
       el.currentTime = s;
       try { await el.play(); } catch { return false; }
       await until(() => el.currentTime >= e || el.ended, (e - s + 4) * 1000);
       el.pause();
-      return true;
+      // 재생 위치가 거의 안 움직였으면 실제로는 소리가 안 난 것 — 실패로 알린다
+      return el.currentTime - s > Math.min(0.5, (e - s) / 2);
     },
     destroy() {
       el.pause();
