@@ -1,13 +1,17 @@
 // 입장(비번) → 홈 → 훈련 → 기록·설정. 기록과 키는 이 폰의 localStorage에만 둔다.
 import { decryptJson, encryptJson } from './crypto.js';
-import { streakDays, localDate, numbersLine } from './core.js';
-import { Aborted, abortAll, resetAbort, speak, prime, skipStep } from './voice.js';
+import { streakDays, localDate, numbersLine, dailySeries, spanTag, planCourse, PACE_SLOW, PACE_FAST } from './core.js';
+import { Aborted, abortAll, resetAbort, speak, prime, skipStep, repeatStep, listen } from './voice.js';
+import { trendCard } from './widgets.js';
+import { SPAN_FLAT, SPAN_WIDE } from './prosody.js';
 import { createCoach } from './coach.js';
 import { saveAudio, audioIds, clearAudio, unlockAudio } from './local.js';
 import { runShadow, runImpromptu, runPressure, runTalk, runCourse } from './drills.js';
 
 const HISTORY_MAX = 300;
-const KEYS = { history: 'sd_hist', shadow: 'sd_shadow_pos', shadowMap: 'sd_shadow_map', speaker: 'sd_speaker', agenda: 'sd_agenda', apiKey: 'sd_key', pin: 'sd_pin', meter: 'sd_meter' };
+const KEYS = { history: 'sd_hist', shadow: 'sd_shadow_pos', shadowMap: 'sd_shadow_map', speaker: 'sd_speaker', agenda: 'sd_agenda', apiKey: 'sd_key', pin: 'sd_pin', meter: 'sd_meter', courseMin: 'sd_course_min', heard: 'sd_heard_ok', setupHide: 'sd_setup_hide' };
+const COURSE_CHOICES = [10, 15, 30];
+const STAGE_LABEL = { shadow: '섀도잉', impromptu: '한마디', pressure: '압박' };
 const RUN = { shadow: runShadow, impromptu: runImpromptu, pressure: runPressure, talk: runTalk, course: runCourse };
 const MODE_NAME = { shadow: '섀도잉', impromptu: '한마디', pressure: '압박 리허설', talk: '대화' };
 
@@ -31,6 +35,12 @@ const store = {
   agenda: () => localStorage.getItem(KEYS.agenda) ?? '',
   meterOn: () => localStorage.getItem(KEYS.meter) !== 'off',
   setMeter: (on) => localStorage.setItem(KEYS.meter, on ? 'on' : 'off'),
+  setAgenda: (text) => localStorage.setItem(KEYS.agenda, text),
+  /** 받아쓰기가 한 번이라도 글을 돌려줬다 = 음성 인식 허용이 된 것 */
+  markHeard: () => localStorage.setItem(KEYS.heard, '1'),
+  heardOk: () => localStorage.getItem(KEYS.heard) === '1',
+  courseMin: () => Number(localStorage.getItem(KEYS.courseMin)) || 15,
+  setCourseMin: (m) => localStorage.setItem(KEYS.courseMin, String(m)),
 };
 
 function show(view) {
@@ -81,19 +91,93 @@ function renderHome() {
   $('keyNote').hidden = Boolean(app.apiKey);
   const who = store.speaker(app.data.shadow.speakers);
   $('shadowWho').textContent = `${who.name} 따라 말하기 · 3분`;
+  renderCourse();
+  renderAgenda();
+  renderSetup();
+}
+
+// 출퇴근 코스 길이
+function renderCourse() {
+  const min = store.courseMin();
+  $('courseInfo').textContent = `${min}분 · ${planCourse(min).map((s) => STAGE_LABEL[s]).join(' → ')}`;
+  for (const b of document.querySelectorAll('[data-min]')) b.classList.toggle('on', Number(b.dataset.min) === min);
+}
+
+// 실전 안건 — 홈에서 바로, 말로도 넣는다
+function renderAgenda(note = '') {
+  const a = store.agenda().trim();
+  $('agendaNow').textContent = note || (a ? `실전 안건: ${a}` : '실전 안건 없음 — 압박 리허설이 준비된 상황 카드로 진행돼요.');
+  $('agendaClear').hidden = !a;
+}
+
+async function agendaByVoice() {
+  prime();
+  resetAbort();
+  renderAgenda('🎤 말하세요… (25초, 멈추면 끝)');
+  try {
+    const r = await listen({ maxSec: 25, silenceEndSec: 3, minSec: 2, onText: (t) => renderAgenda(`🎤 ${t}`) });
+    if (r.text) { store.markHeard(); store.setAgenda(r.text); }
+    renderAgenda(r.text ? '' : '안 들렸어요. 다시 눌러 주세요.');
+  } catch (err) {
+    renderAgenda(`받아쓰기 실패: ${err?.message ?? err}`);
+  }
+}
+
+// 첫 사용 체크리스트 — 셋 다 되면 사라진다
+async function renderSetup() {
+  const audioOk = (await audioIds()).length > 0;
+  const items = [
+    ['setupHeard', store.heardOk(), '음성 인식 허용'],
+    ['setupAudio', audioOk, '소리 묶음(광고 없는 섀도잉)'],
+    ['setupKey', Boolean(app.apiKey), '코치 키(Claude API)'],
+  ];
+  for (const [id, ok, label] of items) {
+    $(id).querySelector('span').textContent = `${ok ? '☑' : '☐'} ${label}`;
+    $(id).querySelector('button').hidden = ok;
+  }
+  $('setup').hidden = items.every(([, ok]) => ok) || localStorage.getItem(KEYS.setupHide) === '1';
+}
+
+async function testMic() {
+  prime();
+  resetAbort();
+  const msg = $('setupMsg');
+  msg.textContent = '🎤 아무 말이나 해 보세요… (허용 창이 뜨면 「허용」)';
+  try {
+    const r = await listen({ maxSec: 8, silenceEndSec: 2, minSec: 1, onText: (t) => { msg.textContent = `🎤 ${t}`; } });
+    if (r.text) store.markHeard();
+    msg.textContent = r.text ? '받아쓰기 됩니다.' : '안 들렸어요. 설정 › 개인정보 보호 및 보안 › 음성 인식 · 마이크에서 Safari를 켜 주세요.';
+  } catch (err) {
+    msg.textContent = `${err?.message ?? err}`;
+  }
+  renderSetup();
 }
 
 // ── 화자 선택 ─────────────────────────────────────────
 const partsDone = (sp, pos) => sp.videos.slice(0, pos.video).reduce((a, v) => a + v.parts.length, 0) + pos.part;
 const partsTotal = (sp) => sp.videos.reduce((a, v) => a + v.parts.length, 0);
 
+const median = (xs) => { const s = xs.filter((x) => x > 0).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+const speakerSpan = (sp) => median(sp.videos.flatMap((v) => v.spans ?? []));
+const RECOMMEND_STEP = 2;      // 내 억양 폭보다 이만큼 넓은 사람을 따라 하면 조금씩 넓어진다(추정)
+
 function renderSpeakers() {
   const { speakers } = app.data.shadow;
   const current = store.speaker(speakers).name;
-  $('speakerList').replaceChildren(...speakers.map((sp, i) => {
+  const mySpan = median(store.history().slice(-20).map((h) => h.span ?? 0));
+  const target = mySpan + RECOMMEND_STEP;
+  const picks = mySpan ? [...speakers].sort((a, b) => Math.abs(speakerSpan(a) - target) - Math.abs(speakerSpan(b) - target)).slice(0, 3).map((s) => s.name) : [];
+  $('speakerNote').textContent = mySpan
+    ? `내 억양 폭(최근) ${mySpan}반음 — 조금 더 넓은 ${target}반음 근처 사람을 ★로 추천해요.`
+    : '섀도잉을 몇 번 하면 내 억양 폭에 맞춰 ★ 추천이 붙어요.';
+  // 지금 고른 사람 → ★ 추천 → 나머지 순서
+  const rank = (sp) => (sp.name === current ? 0 : picks.includes(sp.name) ? 1 : 2);
+  const ordered = [...speakers].sort((a, b) => rank(a) - rank(b));
+  $('speakerList').replaceChildren(...ordered.map((sp, i) => {
     const b = el('button', `mode c${(i % 4) + 1}${sp.name === current ? ' picked' : ''}`);
-    b.append(el('b', '', `${sp.name === current ? '▶ ' : ''}${sp.name}`),
-      el('span', '', `${sp.role} · ${partsDone(sp, store.shadowPos(sp.name))}/${partsTotal(sp)} 분량`));
+    const st = speakerSpan(sp);
+    b.append(el('b', '', `${sp.name === current ? '▶ ' : ''}${picks.includes(sp.name) ? '★ ' : ''}${sp.name}`),
+      el('span', '', `${sp.role}${st ? ` · 억양 ${st}반음 ${spanTag(st)}` : ''} · ${partsDone(sp, store.shadowPos(sp.name))}/${partsTotal(sp)} 분량`));
     b.addEventListener('click', () => { store.setSpeaker(sp.name); show('home'); });
     return b;
   }));
@@ -124,6 +208,7 @@ async function start(kind) {
   const ctx = {
     data: app.data, ui, store, playerBox: $('player'),
     coach: app.apiKey ? createCoach(app.apiKey, app.data.goal) : null,
+    courseMin: store.courseMin(),
   };
   let failure = '';
   try {
@@ -134,8 +219,15 @@ async function start(kind) {
     if (!(err instanceof Aborted)) failure = err instanceof Error ? err.message : String(err);
   } finally {
     abortAll();
-    await lock?.release().catch(() => {});
   }
+  // 운전 중엔 화면을 못 본다 — 멈춘 이유를 소리로도 알린다
+  if (failure) {
+    ui.stage({ kind: 'coach', status: '멈춤', big: failure });
+    resetAbort();
+    await speak(`훈련이 멈췄어요. ${failure}`).catch(() => {});
+    abortAll();
+  }
+  await lock?.release().catch(() => {});
   show('home');
   setMsg($('homeError'), failure);
 }
@@ -172,8 +264,17 @@ function entryNode(h) {
   return box;
 }
 
+const TREND_DAYS = 14;
+
 function renderHistory() {
-  const rows = store.history().slice(-60).reverse();
+  const all = store.history();
+  const today = localDate();
+  $('trends').replaceChildren(
+    trendCard('말 속도', '음절/초', dailySeries(all, 'pace', TREND_DAYS, today), { lo: PACE_SLOW, hi: PACE_FAST }, 'spark-a'),
+    trendCard('억양 폭', '반음', dailySeries(all, 'span', TREND_DAYS, today), { lo: SPAN_FLAT, hi: SPAN_WIDE }, 'spark-b'),
+    trendCard('2초 넘는 막힘', '번', dailySeries(all, 'blocks', TREND_DAYS, today), null, 'spark-c', true),
+  );
+  const rows = all.slice(-60).reverse();
   $('historyList').replaceChildren(...(rows.length ? rows.map(entryNode) : [el('p', 'msg', '아직 기록이 없어요.')]));
 }
 
@@ -181,8 +282,6 @@ function renderHistory() {
 function renderSettings() {
   $('apiKey').value = '';
   $('keyMsg').textContent = app.apiKey ? '키가 저장돼 있어요.' : '저장된 키가 없어요.';
-  $('agenda').value = store.agenda();
-  $('agendaMsg').textContent = '';
   $('meter').checked = store.meterOn();
   renderAudio();
 }
@@ -233,15 +332,23 @@ for (const b of document.querySelectorAll('[data-run]')) b.addEventListener('cli
 for (const b of document.querySelectorAll('[data-show]')) b.addEventListener('click', () => show(b.dataset.show));
 $('stop').addEventListener('click', abortAll);
 $('skip').addEventListener('click', skipStep);
+$('repeat').addEventListener('click', repeatStep);
+for (const b of document.querySelectorAll('[data-min]')) b.addEventListener('click', () => { store.setCourseMin(Number(b.dataset.min)); renderCourse(); });
+$('agendaVoice').addEventListener('click', agendaByVoice);
+$('agendaType').addEventListener('click', () => {
+  const t = window.prompt('실전 안건(압박 리허설 주제)', store.agenda());
+  if (t !== null) { store.setAgenda(t.trim()); renderAgenda(); }
+});
+$('agendaClear').addEventListener('click', () => { store.setAgenda(''); renderAgenda(); });
+$('setupHeard').querySelector('button').addEventListener('click', testMic);
+$('setupAudio').querySelector('button').addEventListener('click', () => show('settings'));
+$('setupKey').querySelector('button').addEventListener('click', () => show('settings'));
+$('setupHide').addEventListener('click', () => { localStorage.setItem(KEYS.setupHide, '1'); renderSetup(); });
 $('meter').addEventListener('change', (e) => store.setMeter(e.target.checked));
 $('audioFiles').addEventListener('change', loadAudio);
 $('clearAudio').addEventListener('click', async () => { await clearAudio().catch(() => {}); renderAudio(); });
 $('saveKey').addEventListener('click', saveKey);
 $('deleteKey').addEventListener('click', deleteKey);
-$('saveAgenda').addEventListener('click', () => {
-  localStorage.setItem(KEYS.agenda, $('agenda').value.trim());
-  $('agendaMsg').textContent = '저장했어요.';
-});
 
 // 같은 탭에서 새로 고치면 비번을 다시 묻지 않는다
 const remembered = sessionStorage.getItem(KEYS.pin);

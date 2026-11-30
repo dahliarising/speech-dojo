@@ -17,9 +17,10 @@
 
 * { box-sizing: border-box; border-radius: 0; }
 html, body { height: 100%; margin: 0; background: var(--bg); }
+/* 작은 글씨는 일반 고딕(흔들리는 차 안에서 픽셀 글꼴은 읽기 힘듦, 11/30 검토 9번). 픽셀 글꼴은 큰 글씨에만 */
 body {
   color: var(--ink);
-  font: 18px/1.6 var(--px);
+  font: 17px/1.6 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   word-break: keep-all;
   -webkit-text-size-adjust: 100%;
 }
@@ -147,3 +148,38 @@ label { display: block; margin-bottom: 6px; font-weight: 700; color: var(--green
 
 /* 아이폰 사파리 아래 떠 있는 주소창이 맨 아래 버튼을 가린다(11/30 실제 폰에서 확인) → 화면 아래에 여유를 둔다 */
 .view { padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px); }
+
+/* 픽셀 글꼴은 큰 글씨에만 */
+h1, .logo, .chip, .count, .big, .mode b, .stop, .skip, .repeat, .trend-head, .setup-title, #gate .blink { font-family: var(--px); }
+.sub { font-family: var(--px); }
+
+/* 훈련 화면 조작 줄: 다시 · 건너뛰기 · 그만 */
+.repeat { font-size: 24px; padding: 16px 8px; border-color: var(--yellow); color: var(--yellow); box-shadow: 4px 4px 0 #5a4f13; }
+.ctl .skip, .ctl .stop { font-size: 24px; padding: 16px 8px; }
+
+/* 출퇴근 코스 길이 */
+.course { display: flex; flex-direction: column; gap: 8px; }
+.len button { flex: 1; padding: 8px 4px; font-size: 16px; box-shadow: 3px 3px 0 var(--line); border-color: var(--line); color: var(--dim); }
+.len button.on { border-color: var(--yellow); color: var(--yellow); }
+@media (min-width: 640px) { .course { grid-column: 1 / -1; } }
+
+/* 실전 안건 · 첫 사용 */
+.agenda { border-color: var(--orange); }
+.agenda p { margin: 0; }
+.setup { border-color: var(--green); display: flex; flex-direction: column; gap: 8px; }
+.setup-title { margin: 0; color: var(--green); font-weight: 700; }
+.setup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.setup-row button { padding: 8px 12px; font-size: 15px; }
+.linkish { align-self: flex-start; border: 0; box-shadow: none; padding: 4px 0; color: var(--dim); font-weight: 400; font-size: 14px; background: transparent; }
+
+/* 기록 추이 */
+.trends { display: flex; flex-direction: column; gap: 10px; }
+.trend { padding: 10px 12px; }
+.trend-head { margin: 0 0 6px; font-weight: 700; }
+.spark { width: 100%; height: 70px; display: block; }
+.spark-band { fill: rgba(93, 255, 143, 0.12); }
+.spark-line { fill: none; stroke-width: 3; }
+.spark-a { stroke: var(--cyan); fill: var(--cyan); }
+.spark-b { stroke: var(--pink); fill: var(--pink); }
+.spark-c { stroke: var(--orange); fill: var(--orange); }
+.spark-line.spark-a, .spark-line.spark-b, .spark-line.spark-c { fill: none; }

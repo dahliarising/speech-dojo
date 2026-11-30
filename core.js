@@ -1,5 +1,6 @@
 // 스피치 도장 순수 함수 — 채점·문안·진도. 부수효과 없음(테스트 대상).
 // 수치는 전부 폰 받아쓰기(글자와 그 글자가 뜬 시각)에서 나온다 → 파형을 직접 재는 게 아니라 추정치다.
+import { SPAN_FLAT, SPAN_WIDE, END_DROP_WEAK } from './prosody.js';
 
 export const PACE_SLOW = 4;          // 음절/초. 이보다 느리면 "느림" (추정 기준 — 실제 녹음으로 조정)
 export const PACE_FAST = 6.5;        // 이보다 빠르면 "빠름"
@@ -103,6 +104,55 @@ export function shadowScore(takes) {
 
 /** 운전 중 말로 훈련을 끝내는 낱말인가 */
 export const isStopWord = (text) => /^(그만|종료|훈련종료|스톱|끝내자)$/.test(norm(text));
+
+/** 운전 중 말로 방금 차례를 다시 하는 낱말인가 */
+export const isRepeatWord = (text) => /^(다시|다시한번|한번더|다시해|다시할게)$/.test(norm(text));
+
+/**
+ * 운전 중 귀로 들을 한 문장 — 가장 고칠 만한 것 하나만. 나머지 수치는 화면·기록에.
+ * 우선순위: 안 들림 → 막힘 → 속도 → 군말 → 단조로운 억양 → 흐려지는 끝 → 과한 억양
+ */
+export function briefLine(m, fillers, p) {
+  if (m.silent) return '말소리가 안 들렸어요.';
+  if (m.blocks >= 2) return `2초 넘게 멈춘 게 ${m.blocks}번이에요.`;
+  if (m.pace > PACE_FAST) return `속도가 빨라요. 초당 ${m.pace}음절.`;
+  if (m.pace > 0 && m.pace < PACE_SLOW) return `속도가 느려요. 초당 ${m.pace}음절.`;
+  if (fillers.total >= 3) return `군말이 ${fillers.total}개 나왔어요.`;
+  if (p?.available && p.pitchSpanSt < SPAN_FLAT) return `억양이 단조로워요. ${p.pitchSpanSt}반음.`;
+  if (p?.available && p.endDropDb <= END_DROP_WEAK) return '문장 끝에서 소리가 작아져요.';
+  if (p?.available && p.pitchSpanSt > SPAN_WIDE) return '억양 오르내림이 큰 편이에요.';
+  return '수치는 모두 괜찮았어요.';
+}
+
+/** 최근 days일의 하루 평균. 값이 없는 날은 null. */
+export function dailySeries(history, key, days, today) {
+  const out = [];
+  let d = today;
+  for (let i = 0; i < days; i++) {
+    const vals = history.filter((h) => h.d === d && typeof h[key] === 'number' && (key !== 'pace' || h[key] > 0)).map((h) => h[key]);
+    out.unshift({ d, v: vals.length ? r1(vals.reduce((a, b) => a + b, 0) / vals.length) : null });
+    d = dayBefore(d);
+  }
+  return out;
+}
+
+export const COURSE_ORDER = ['shadow', 'impromptu', 'pressure'];
+export const STAGE_MIN = { shadow: 3, impromptu: 5, pressure: 5 };
+
+/** 정한 시간 안에 들어가는 단계 순서. 섀도잉→한마디→압박을 돌며 남은 시간에 맞는 것만 넣는다. 최소 하나. */
+export function planCourse(minutes) {
+  const plan = [];
+  let used = 0;
+  for (let i = 0; i < 40; i++) {
+    const stage = COURSE_ORDER[i % COURSE_ORDER.length];
+    if (used + STAGE_MIN[stage] <= minutes && stage !== plan.at(-1)) { plan.push(stage); used += STAGE_MIN[stage]; }
+    else if (COURSE_ORDER.every((s) => used + STAGE_MIN[s] > minutes)) break;
+  }
+  return plan.length ? plan : ['shadow'];
+}
+
+/** 억양 폭 → 말투 한 마디 */
+export const spanTag = (st) => (!st ? '' : st < 10 ? '차분' : st <= 13 ? '보통' : '억양 큼');
 
 /** 운전 중 말로 지금 차례를 건너뛰는 낱말인가 */
 export const isSkipWord = (text) => /^(다음|건너뛰기|건너뛰어|넘어가|넘어가자|패스|스킵)$/.test(norm(text));

@@ -8,9 +8,9 @@ export class Aborted extends Error {
 }
 
 const TICK_MS = 200;
-const state = { aborted: false, stopCurrent: null, skipCurrent: null, audio: null };
+const state = { aborted: false, stopCurrent: null, skipCurrent: null, repeat: false, audio: null };
 
-export function resetAbort() { state.aborted = false; }
+export function resetAbort() { state.aborted = false; state.repeat = false; }
 
 /**
  * 아이폰 사파리 소리 경로. 마이크를 한 번 쓰면 이후 소리가 수화기(귀에 대는 쪽)로 작게 나가는 일이 있어(추정, 11/30 "손석희 안 나온다"),
@@ -32,6 +32,18 @@ const guard = () => { if (state.aborted) throw new Aborted(); };
 /** 지금 차례(읽기·대기·듣기·원본 재생) 하나만 끝내고 다음으로 넘어간다. 훈련은 계속된다. */
 export function skipStep() {
   state.skipCurrent?.();
+}
+
+/** 지금 차례를 끝내고 같은 차례를 다시 한다(섀도잉은 구절을 다시 들려준다). 훈련 쪽이 consumeRepeat()로 확인한다. */
+export function repeatStep() {
+  state.repeat = true;
+  state.skipCurrent?.();
+}
+
+export function consumeRepeat() {
+  const r = state.repeat;
+  state.repeat = false;
+  return r;
 }
 
 /** 사용자가 누른 그 순간에 불러야 한다 — 폰은 탭 안에서 시작한 소리만 이후에도 내 준다 */
