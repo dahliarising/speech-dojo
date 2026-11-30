@@ -9,7 +9,8 @@ const CLARITY_MIN = 0.6;              // 주기성이 이보다 약하면 목소
 const VOICE_OVER_FLOOR_DB = 6;        // 바닥 소음보다 이만큼 크면 말소리
 const MIN_VOICED_SEC = 1;
 const RUN_GAP_SEC = 0.3;              // 이보다 짧은 끊김은 같은 구절
-const RUN_MIN_SEC = 1.2;              // 이보다 짧은 구절은 끝 힘을 안 본다
+const RUN_MIN_SEC = 1.2;
+const OCTAVE_GUARD_ST = 9;          // 중앙값에서 이보다 먼 높이는 옥타브를 잘못 잡은 것으로 보고 뺀다(한 옥타브 = 12반음)              // 이보다 짧은 구절은 끝 힘을 안 본다
 export const SPAN_FLAT = 7;           // 억양 폭이 이보다 좁으면 단조로움
 export const SPAN_WIDE = 15;          // 이보다 넓으면 과장
 export const END_DROP_WEAK = -8;      // 끝이 이만큼(dB) 작아지면 "끝이 흐려짐". 자연스러운 내림은 -3~-6 정도(추정)
@@ -85,8 +86,9 @@ export function prosodyStats(frames) {
   const voicedSec = voiced.length * FRAME_SEC;
   if (voicedSec < MIN_VOICED_SEC) return { ...none, voicedSec: r1(voicedSec) };
 
-  const hz = voiced.map((f) => f.f0).sort((a, b) => a - b);
-  const median = percentile(hz, 0.5);
+  const allHz = voiced.map((f) => f.f0).sort((a, b) => a - b);
+  const median = percentile(allHz, 0.5);
+  const hz = allHz.filter((f) => Math.abs(12 * Math.log2(f / median)) <= OCTAVE_GUARD_ST);
   const span = 12 * Math.log2(percentile(hz, 0.95) / percentile(hz, 0.05));
   const dbs = voiced.map((f) => f.db);
   const dbMean = mean(dbs);
